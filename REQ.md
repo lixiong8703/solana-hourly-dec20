@@ -40,7 +40,7 @@
   not fund same-reply buys); skip trades under 1.2% of equity (fees).
 - Drawdown guard: below 85% of peak equity, exposure drops to 60%.
 - Dev backtest (136 bars, local simulator, 15 bps cost): excess over
-  equal-weight buy-and-hold +$114 full window (+$127 / -$6 by halves);
+  equal-weight buy-and-hold +$128 full window (+$142 / -$2 by halves);
   see README. Honest label: one dev window, not proof; final unseen.
 
 ## Benchmark points (research/deterministic channel)

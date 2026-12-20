@@ -23,8 +23,11 @@ rally — no directional bets, no cash-timing calls.
 - Trades under 1.2% of equity are skipped; fees are 10 bps +
   5 bps slippage + pool impact.
 - Drawdown guard: under 85% of peak equity, exposure drops to 60%
-  (guardrail: 25% max drawdown, min 8 trades — this bot trades far
-  more than 8 times in any 72-bar window).
+  (guardrail: 25% max drawdown). Min-8-trades floor: after bar 30,
+  if fewer than 12 orders have been sent, the min-trade skip drops
+  from 1.2% to 0.2% of equity so quiet windows still trade.
+- The 25% weight cap redistributes its excess to uncapped assets,
+  so exposure does not leak to cash after a dispersion spike.
 - Deterministic: no clock, environment or randomness; two runs
   produce identical action logs.
 
@@ -34,9 +37,9 @@ rally — no directional bets, no cash-timing calls.
 bars) with next-open fills and 15 bps cost:
 
 ```
-full:        pnl $-737  buy-and-hold $-851  excess $+114  trades 89  maxdd -10.5%
-first half:  pnl $-514  buy-and-hold $-641  excess $+127  trades 52  maxdd -10.5%
-second half: pnl $-222  buy-and-hold $-216  excess $-6    trades 43  maxdd -5.3%
+full:        pnl $-723  buy-and-hold $-851  excess $+128  trades 89  maxdd -10.5%
+first half:  pnl $-500  buy-and-hold $-641  excess $+142  trades 49  maxdd -10.5%
+second half: pnl $-218  buy-and-hold $-216  excess $-2    trades 43  maxdd -5.3%
 ```
 
 The dev window fell hard, so both numbers are negative; what the

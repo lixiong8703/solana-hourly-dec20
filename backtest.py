@@ -3,8 +3,11 @@
 Usage: python3 backtest.py <kit-dir>   # kit-dir holds dataset/bars/
 Approximates fills at next-bar open with 15 bps total cost
 (10 fee + 5 slippage; pool impact at these sizes is <1 bp on the
-dev depths). Mirrors main.py: 97% invested, exp(-12*ret24) tilt,
-25% cap, rebalance every 6 bars, 1.2% min-trade skip.
+dev depths). Mirrors main.py's mechanics: 97% invested,
+exp(-12*ret24) tilt clamped, 25% cap with redistribution,
+rebalance every 6 bars as a sell leg then a buy leg the next bar
+(sell proceeds idle one bar, as in the harness), 1.2% min-trade
+skip, drawdown guard at 85% of peak.
 """
 import gzip, json, math, os, sys
 
@@ -27,25 +30,55 @@ def run(data, start=0, end=None):
     peak = maxdd = 0.0
     def equity(i):
         return cash + sum(pos[s] * closes[s][i] / closes[s][0] for s in SYMS)
+    pending = None
     for i in range(start, n - 1):
         eq = equity(i)
         peak = max(peak, eq)
         maxdd = min(maxdd, eq / peak - 1)
-        if i % 6:
+        if pending is not None:
+            target, pending = pending, None
+            legs = [s for s in SYMS
+                    if target[s] * eq > pos[s] * opens[s][i + 1] / closes[s][0]]
+        elif i % 6 == 0:
+            raw = {}
+            for s in SYMS:
+                h = min(24, i)
+                ret = math.log(closes[s][i] / closes[s][i - h]) if h >= 4 else 0.0
+                raw[s] = math.exp(max(-3.0, min(3.0, -12 * ret)))
+            expo = 0.60 if eq < 0.85 * peak else 0.97
+            target = {s: 0.0 for s in SYMS}
+            pool, remaining = dict(raw), expo
+            while pool:
+                tot = sum(pool.values())
+                capped = [s for s, w in pool.items()
+                          if remaining * w / tot > 0.25]
+                if not capped:
+                    for s, w in pool.items():
+                        target[s] = remaining * w / tot
+                    break
+                for s in capped:
+                    target[s] = 0.25
+                    remaining -= 0.25
+                    del pool[s]
+            pending = target
+            legs = [s for s in SYMS
+                    if target[s] * eq < pos[s] * opens[s][i + 1] / closes[s][0]]
+            if not legs:
+                pending = None
+                legs = SYMS
+        else:
             continue
-        raw = {}
-        for s in SYMS:
-            h = min(24, i)
-            ret = math.log(closes[s][i] / closes[s][i - h]) if h >= 4 else 0.0
-            raw[s] = math.exp(-12 * ret)
-        tot = sum(raw.values())
-        expo = 0.60 if eq < 0.85 * peak else 0.97
-        for s in SYMS:
-            target = min(0.25, expo * raw[s] / tot) * eq
+        for s in legs:
             cur = pos[s] * opens[s][i + 1] / closes[s][0]
-            diff = target - cur
+            diff = target[s] * eq - cur
+            if pending is not None and diff > 0:
+                continue  # buy leg waits for the next bar
             if abs(diff) < 0.012 * eq:
                 continue
+            if diff > 0:
+                diff = min(diff, cash)
+                if diff < 0.012 * eq:
+                    continue
             cash -= diff + abs(diff) * 0.0015
             pos[s] += diff / (opens[s][i + 1] / closes[s][0])
             trades += 1
